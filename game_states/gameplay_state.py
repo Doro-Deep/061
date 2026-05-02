@@ -98,29 +98,37 @@ class GameplayState(BaseState):
         self.state_manager.change_state('menu')
     
     def enter(self):
-        self.active_notes = []
-        self.holding_notes = {}
-        self.is_paused = False
-        self.is_started = False
-        self.start_time = 0
-        self.current_time_ms = 0
-        
-        if self.note_generator:
-            self.note_generator.reset()
-        
-        self.score.reset()
-        self.particle_system.clear()
-        
-        self.hold_keys_pressed = {0: False, 1: False, 2: False, 3: False}
-        self.pressed_tracks = set()
-        
-        self.last_judge_text = JudgeResult.NONE
-        self.judge_display_timer = 0
-        
-        self.character_animation = 0
-        self.stage_brightness = 0
-        
-        self._start_game()
+        try:
+            self.active_notes = []
+            self.holding_notes = {}
+            self.is_paused = False
+            self.is_started = False
+            self.start_time = 0
+            self.current_time_ms = 0
+            
+            if self.note_generator:
+                self.note_generator.reset()
+            
+            self.score.reset()
+            self.particle_system.clear()
+            
+            self.hold_keys_pressed = {0: False, 1: False, 2: False, 3: False}
+            self.pressed_tracks = set()
+            
+            self.last_judge_text = JudgeResult.NONE
+            self.judge_display_timer = 0
+            
+            self.character_animation = 0
+            self.stage_brightness = 0
+            
+            if self.song and self.note_generator:
+                self._start_game()
+            else:
+                print("警告：没有选择歌曲，返回菜单")
+                self.state_manager.change_state('menu')
+        except Exception as e:
+            print(f"进入游戏状态失败: {e}")
+            self.state_manager.change_state('menu')
     
     def _start_game(self):
         self.is_started = True
@@ -244,45 +252,54 @@ class GameplayState(BaseState):
             del self.holding_notes[track]
     
     def update(self):
-        self.particle_system.update()
-        
-        if self.is_paused or not self.is_started:
-            return
-        
-        current_ticks = pygame.time.get_ticks()
-        self.current_time_ms = current_ticks - self.start_time
-        
-        if self.note_generator:
-            new_notes = self.note_generator.get_active_notes(self.current_time_ms)
-            self.active_notes.extend(new_notes)
-        
-        for note in self.active_notes:
-            note.update(self.current_time_ms, NOTE_SPEED)
-        
-        missed_notes = self.judge.check_miss(self.active_notes, self.current_time_ms, 0)
-        for note in missed_notes:
-            if not note.is_holding:
-                self.score.add_note_result(JudgeResult.MISS)
-                self.last_judge_text = JudgeResult.MISS
-                self.judge_display_timer = self.current_time_ms
-                
-                center_x = note.track * self.track_width + self.track_width // 2
-                self.particle_system.create_miss_effect(center_x, JUDGE_LINE_Y)
-        
-        for track, note in list(self.holding_notes.items()):
-            if note.is_holding:
-                hold_progress = (self.current_time_ms - note.hold_start_time) / note.hold_duration
-                if hold_progress >= 1.0:
-                    self._handle_track_release(track)
-        
-        self.active_notes = [n for n in self.active_notes if not n.is_off_screen() or n.is_holding]
-        
-        if self.character_animation > 0:
-            self.character_animation -= 1
-        if self.stage_brightness > 0:
-            self.stage_brightness -= 0.5
-        
-        self._check_game_end()
+        try:
+            self.particle_system.update()
+            
+            if self.is_paused or not self.is_started:
+                return
+            
+            current_ticks = pygame.time.get_ticks()
+            self.current_time_ms = current_ticks - self.start_time
+            
+            if self.note_generator:
+                new_notes = self.note_generator.get_active_notes(self.current_time_ms)
+                self.active_notes.extend(new_notes)
+            
+            for note in self.active_notes:
+                note.update(self.current_time_ms, NOTE_SPEED)
+            
+            missed_notes = self.judge.check_miss(self.active_notes, self.current_time_ms, 0)
+            for note in missed_notes:
+                if not note.is_holding:
+                    self.score.add_note_result(JudgeResult.MISS)
+                    self.last_judge_text = JudgeResult.MISS
+                    self.judge_display_timer = self.current_time_ms
+                    
+                    try:
+                        center_x = note.track * self.track_width + self.track_width // 2
+                        self.particle_system.create_miss_effect(center_x, JUDGE_LINE_Y)
+                    except Exception:
+                        pass
+            
+            for track, note in list(self.holding_notes.items()):
+                try:
+                    if note.is_holding and note.hold_duration > 0:
+                        hold_progress = (self.current_time_ms - note.hold_start_time) / note.hold_duration
+                        if hold_progress >= 1.0:
+                            self._handle_track_release(track)
+                except Exception:
+                    pass
+            
+            self.active_notes = [n for n in self.active_notes if not n.is_off_screen() or n.is_holding]
+            
+            if self.character_animation > 0:
+                self.character_animation -= 1
+            if self.stage_brightness > 0:
+                self.stage_brightness -= 0.5
+            
+            self._check_game_end()
+        except Exception as e:
+            print(f"更新游戏状态失败: {e}")
     
     def _check_game_end(self):
         if self.note_generator:
@@ -301,27 +318,33 @@ class GameplayState(BaseState):
         self.state_manager.change_state('result')
     
     def render(self):
-        self.screen.fill(BLACK)
-        
-        self._draw_background()
-        
-        self._draw_tracks()
-        
-        for note in self.active_notes:
-            self._draw_note(note)
-        
-        self._draw_judge_line()
-        
-        self._draw_character()
-        
-        self._draw_ui()
-        
-        self.particle_system.draw(self.screen)
-        
-        if self.is_paused:
-            self._draw_pause_overlay()
-        
-        self.pause_button.draw(self.screen)
+        try:
+            self.screen.fill(BLACK)
+            
+            self._draw_background()
+            
+            self._draw_tracks()
+            
+            for note in self.active_notes:
+                try:
+                    self._draw_note(note)
+                except Exception:
+                    pass
+            
+            self._draw_judge_line()
+            
+            self._draw_character()
+            
+            self._draw_ui()
+            
+            self.particle_system.draw(self.screen)
+            
+            if self.is_paused:
+                self._draw_pause_overlay()
+            
+            self.pause_button.draw(self.screen)
+        except Exception as e:
+            print(f"渲染游戏界面失败: {e}")
     
     def _draw_background(self):
         stage_color = (

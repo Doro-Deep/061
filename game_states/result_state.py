@@ -54,13 +54,20 @@ class ResultState(BaseState):
         self.song_title = song_title
     
     def _retry(self):
-        if self.score:
-            self.state_manager.states['gameplay'].score = Score()
-            self.state_manager.change_state('gameplay')
-            self.particle_system.emit(
-                self.screen_width // 2, self.screen_height // 2,
-                count=50, colors=[GREEN, YELLOW, WHITE]
-            )
+        try:
+            gameplay = self.state_manager.states['gameplay']
+            if hasattr(gameplay, 'song') and gameplay.song:
+                self.state_manager.change_state('gameplay')
+                self.particle_system.emit(
+                    self.screen_width // 2, self.screen_height // 2,
+                    count=50, colors=[GREEN, YELLOW, WHITE]
+                )
+            else:
+                print("警告：无法重试，没有选择歌曲")
+                self.state_manager.change_state('menu')
+        except Exception as e:
+            print(f"重试失败: {e}")
+            self.state_manager.change_state('menu')
     
     def _back_to_menu(self):
         self.state_manager.change_state('menu')
